@@ -1,0 +1,19 @@
+# VSO (Vault Secrets Operator) 2.0.0 폐쇄망 설치용 Helm values
+# 사용 전 <INTERNAL_REGISTRY> 부분을 내부 프라이빗 레지스트리(예: harbor.internal/library)로 수정하세요.
+# 만약 프라이빗 레지스트리 없이 각 노드의 containerd에 직접 이미지를 적재(ctr -n k8s.io images import)했다면
+# repository를 "hashicorp/vault-secrets-operator" 그대로 두고 pullPolicy: IfNotPresent (또는 Never)로 설치하면 됩니다.
+
+controller:
+  # 내부 레지스트리 인증이 필요한 경우 VSO 설치 네임스페이스에 미리 생성한 imagePullSecret 이름을 지정하세요.
+  imagePullSecrets: []
+  #  - name: harbor-regcred
+
+  manager:
+    image:
+      repository: <INTERNAL_REGISTRY>/hashicorp/vault-secrets-operator
+      tag: "2.0.0"
+      pullPolicy: IfNotPresent
+
+# CSI 드라이버는 기본 비활성화(VaultStaticSecret 동기화 방식에서는 불필요)
+csi:
+  enabled: false

@@ -1,0 +1,61 @@
+# 사용 전 <VAULT ADDR>, <APP_NAMESPACE>, <VAULT_NAMESPACE>를 실제 환경 값으로 치환하세요.
+# (Vault Enterprise가 아닌 루트 네임스페이스 사용 시 namespace 필드 제거 또는 "root" 지정)
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultConnection
+metadata:
+  name: vault-connection
+  namespace: vault-secrets-operator-system
+spec:
+  address: https://<VAULT ADDR>:8200
+  # 공인 CA 인증서면 아래 옵션 불필요.
+  # 사설/자체 서명 CA 인증서를 쓰는 경우 vault-secrets-operator-system에 Secret(키: ca.crt) 생성 후 주석 해제:
+  # caCertSecretRef: vault-ca
+  # skipTLSVerify: true
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: harbor-registry
+  namespace: <APP_NAMESPACE>
+spec:
+  vaultConnectionRef: vault-secrets-operator-system/vault-connection
+  namespace: <VAULT_NAMESPACE>
+  method: kubernetes
+  mount: kubernetes
+  allowedNamespaces:
+    - '*'
+  kubernetes:
+    role: harbor-registry
+    serviceAccount: vault-auth
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: harbor-registry
+  namespace: <APP_NAMESPACE>
+spec:
+  vaultAuthRef: harbor-registry
+  namespace: <VAULT_NAMESPACE>
+  type: kv-v2
+  mount: secret
+  path: shared/harbor-registry
+  refreshAfter: 1h
+  # Vault Enterprise 이벤트 기반 즉시 동기화 (WebSocket 사용, Policy에 subscribe 권한 필요)
+  syncConfig:
+    instantUpdates: true
+  destination:
+    create: true
+    name: regcred
+    type: kubernetes.io/dockerconfigjson
+    transformation:
+      excludeRaw: true
+      excludes:
+        - '.*'
+      templates:
+        .dockerconfigjson:
+          text: |
+            {{- $registry := get .Secrets "registry" -}}
+            {{- $username := get .Secrets "username" -}}
+            {{- $password := get .Secrets "password" -}}
+            {{- $auth := printf "%s:%s" $username $password | b64enc -}}
+            {{- dict "auths" (dict $registry (dict "username" $username "password" $password "auth" $auth)) | mustToJson -}}
